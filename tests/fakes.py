@@ -44,8 +44,10 @@ class InMemoryCommitEvaluationRepository:
         self.evaluations: list[CommitEvaluation] = []
 
     async def is_commit_evaluated(self, project_id: str, commit_sha: str) -> bool:
+        # Exact match, like the MongoDB query: the fake must not normalize what the real
+        # repository does not, or API tests would hide case bugs.
         return any(
-            evaluation.project_id == project_id and evaluation.commit_sha == commit_sha.lower()
+            evaluation.project_id == project_id and evaluation.commit_sha == commit_sha
             for evaluation in self.evaluations
         )
 

@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 ## Strongest score change a single commit (or a single finding) may cause, in either direction.
 MAX_SCORE_CHANGE_PER_COMMIT = 5.0
@@ -16,6 +16,18 @@ class CommitSubmission(BaseModel):
     commit_message: str = ""
     author: str = ""
     diff: str = Field(min_length=1, description="Unified diff of the commit.")
+
+    @field_validator("commit_sha")
+    @classmethod
+    def normalize_commit_sha(cls, commit_sha: str) -> str:
+        """
+        @brief Converts the SHA to lowercase, the single form used for storage and lookups.
+
+        @note Git SHAs are case-insensitive hex. Without one canonical form, "abc1234" stored
+              earlier would not match a later "ABC1234": the duplicate check would pass, the
+              paid model call would run, and only the unique index would reject the insert.
+        """
+        return commit_sha.lower()
 
 
 class ScoreAdjustment(BaseModel):
