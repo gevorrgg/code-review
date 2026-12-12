@@ -134,7 +134,6 @@ Environment variables take precedence over `.env`: `PORT=9000 ./run.sh`.
 | LLM_PROVIDER | ollama | `ollama` (free, local) or `claude` (paid) |
 | LLM_MODEL | (provider default) | model name; empty = `qwen3:8b` / `claude-opus-5-5` |
 | OLLAMA_URL | http://localhost:11434 | Ollama server address |
-| CLAUDE_EFFORT | high | Claude reasoning effort: low … max |
 | EVALUATION_HISTORY_SIZE | 20 | previous evaluations shown to the model |
 | MAX_RECORDED_ENGINEERING_DECISIONS | 50 | architectural decisions kept in a project's context |
 
