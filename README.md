@@ -1,6 +1,7 @@
 # Commit Review Service
 
-A FastAPI service that evaluates the engineering value of git commits with Claude and keeps a
+A FastAPI service that evaluates the engineering value of git commits with a language model
+(free local models via Ollama, or Claude) and keeps a
 cumulative score per project — like a chess engine evaluation: good engineering decisions raise
 it, bad ones lower it, and neutral commits (most of them) leave it unchanged.
 
@@ -8,7 +9,7 @@ it, bad ones lower it, and neutral commits (most of them) leave it unchanged.
 1. `POST /api/v1/projects/{id}/commits` receives the commit SHA, message, author and diff.
 2. If the commit has already been evaluated, the service answers `409` without calling the model:
    every commit is counted exactly once (enforced by a unique MongoDB index).
-3. Claude receives the scoring rules, the project's conventions, the architectural decisions
+3. The language model receives the scoring rules, the project's conventions, the architectural decisions
    recorded from earlier commits and the most recent evaluations (so the same improvement is not
    rewarded twice), and returns a structured review: findings with evidence from the diff and points.
 4. The scoring rules are enforced in code: insufficient information scores 0, a finding's points
@@ -56,6 +57,20 @@ print(json.dumps(json.load(urllib.request.urlopen(request)), indent=2))
 PY
 ```
 
+## Choosing the language model
+The model is chosen in `.env`; the switching logic lives in one file, [`app/llm/model.py`](app/llm/model.py).
+
+| `LLM_PROVIDER` | Cost | Default `LLM_MODEL` | Setup |
+|---|---|---|---|
+| `ollama` (default) | free, runs locally | `qwen3:8b` | install [Ollama](https://ollama.com), then `ollama pull qwen3:8b` |
+| `claude` | paid API | `claude-opus-5-5` | `ant auth login` or `ANTHROPIC_API_KEY` |
+
+Any model from the [Ollama library](https://ollama.com/library) works, e.g. `LLM_MODEL=qwen2.5-coder:7b`;
+smaller models are faster but review code less reliably. Claude gives the best evaluations.
+
+To add another provider, implement the `LanguageModel` interface from `app/llm/base.py` in a new
+module and register it in `app/llm/model.py` (one factory function and one dictionary entry).
+
 ## Project layout
 ```
 app/
@@ -65,10 +80,13 @@ app/
   core/database.py                     # MongoDB connection lifecycle and indexes
   api/routes/projects.py               # HTTP endpoints
   api/dependencies.py                  # wiring of repositories and services
-  schemas/                             # Pydantic models (AiCommitReview = Claude's output format)
+  schemas/                             # Pydantic models (AiCommitReview = the LLM's output format)
   repositories/                        # all MongoDB queries
   services/commit_review_service.py    # the main evaluation workflow
-  services/commit_evaluator.py         # Claude call with structured output
+  llm/base.py                          # LanguageModel interface
+  llm/model.py                         # the one place where the LLM is chosen
+  llm/ollama.py, llm/claude.py         # provider implementations
+  services/commit_evaluator.py         # prompts → structured review from the configured LLM
   services/commit_evaluation_prompt.py # scoring rules and context sent to the model
   services/commit_scoring.py           # scoring rules enforced in code
 tests/                                 # API and unit tests with in-memory fakes;
@@ -77,22 +95,23 @@ tests/                                 # API and unit tests with in-memory fakes
 
 ## Running
 
-### Claude credentials
-Run `ant auth login` (browser sign-in, no key needed) or set `ANTHROPIC_API_KEY`.
-Every commit evaluation is a paid Claude API request.
-
-### With Docker Compose (MongoDB + service)
+### With Docker Compose (MongoDB + Ollama + service, free)
 ```bash
-export ANTHROPIC_API_KEY=...        # the container cannot use an `ant auth login` profile
-docker compose up --build
+docker compose up --build           # downloads qwen3:8b (~5 GB) on the first start
 ```
+With Claude instead: `LLM_PROVIDER=claude ANTHROPIC_API_KEY=... docker compose up --build`
+(the container cannot use an `ant auth login` profile).
 
 ### Locally
 ```bash
 docker run -d -p 27017:27017 --name mongo mongo:8   # if MongoDB is not installed
+ollama pull qwen3:8b                                # free model (or set LLM_PROVIDER=claude in .env)
 ./run.sh          # start the server; creates .venv and .env on first run
-./run.sh test     # run the tests
+./run.sh test     # run the tests (no MongoDB or LLM needed)
 ```
+
+For Claude: run `ant auth login` (browser sign-in, no key needed) or set `ANTHROPIC_API_KEY`.
+Every evaluation with Claude is a paid API request.
 
 ## Configuration
 All settings live in `.env` (template: `.env.example`) and are read by `app/core/config.py`.
@@ -112,8 +131,10 @@ Environment variables take precedence over `.env`: `PORT=9000 ./run.sh`.
 | SSL_KEYFILE / SSL_CERTFILE | — | key and certificate paths for HTTPS |
 | MONGODB_URL | mongodb://localhost:27017 | MongoDB connection string |
 | MONGODB_DATABASE | commit_review | database name |
-| EVALUATION_MODEL | claude-opus-5-5 | Claude model |
-| EVALUATION_EFFORT | high | reasoning effort: low … max |
+| LLM_PROVIDER | ollama | `ollama` (free, local) or `claude` (paid) |
+| LLM_MODEL | (provider default) | model name; empty = `qwen3:8b` / `claude-opus-5-5` |
+| OLLAMA_URL | http://localhost:11434 | Ollama server address |
+| CLAUDE_EFFORT | high | Claude reasoning effort: low … max |
 | EVALUATION_HISTORY_SIZE | 20 | previous evaluations shown to the model |
 | MAX_RECORDED_ENGINEERING_DECISIONS | 50 | architectural decisions kept in a project's context |
 

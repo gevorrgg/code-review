@@ -1,16 +1,18 @@
 # Commit Review Service — engineering rules
 
-FastAPI service that evaluates git commits with Claude and keeps a cumulative,
-chess-engine-like engineering score per project (MongoDB storage).
+FastAPI service that evaluates git commits with a language model (Ollama or Claude) and keeps
+a cumulative, chess-engine-like engineering score per project (MongoDB storage).
 
 ## Architecture
 - `app/api/routes/` — HTTP only. No business logic, no database access, no try/except for domain errors.
 - `app/services/` — workflows and business rules (`commit_review_service.py` is the main workflow).
   Domain errors live in `services/errors.py` and are mapped to HTTP status codes in `app/main.py`.
 - `app/repositories/` — all MongoDB queries, behind `Protocol` interfaces so tests use in-memory fakes.
-- `app/schemas/` — Pydantic models. `AiCommitReview` is the structured output requested from Claude.
+- `app/schemas/` — Pydantic models. `AiCommitReview` is the structured output requested from the LLM.
+- `app/llm/` — LLM providers behind the `LanguageModel` interface (`base.py`). The provider is chosen
+  only in `llm/model.py` (from `LLM_PROVIDER` / `LLM_MODEL`). Prompts live in services, never in providers.
 - Scoring rules are enforced in code (`services/commit_scoring.py`), not only in the prompt.
-- Tests never hit MongoDB or Claude: see `tests/fakes.py` and `tests/conftest.py`.
+- Tests never call a real LLM; MongoDB tests are skipped when it is not reachable: see `tests/fakes.py` and `tests/conftest.py`.
 
 ## Scoring principles (must stay true)
 - Score engineering value, never size, line count, "it compiles" or commit-message quality.

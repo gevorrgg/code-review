@@ -1,3 +1,6 @@
+# Starts MongoDB, a local Ollama server (free LLM) and the service.
+#   docker compose up --build
+# To use Claude instead: LLM_PROVIDER=claude ANTHROPIC_API_KEY=... docker compose up --build
 services:
   mongo:
     image: mongo:8
@@ -10,16 +13,43 @@ services:
       interval: 5s
       retries: 10
 
+  ollama:
+    image: ollama/ollama
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama-models:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 5s
+      retries: 10
+
+  # Downloads the model once (kept in the ollama-models volume), then exits.
+  ollama-model:
+    image: ollama/ollama
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+    entrypoint: ["ollama", "pull", "${LLM_MODEL:-qwen3:8b}"]
+    depends_on:
+      ollama:
+        condition: service_healthy
+
   app:
     build: .
     ports:
       - "8000:8000"
     environment:
       MONGODB_URL: mongodb://mongo:27017
+      LLM_PROVIDER: ${LLM_PROVIDER:-ollama}
+      LLM_MODEL: ${LLM_MODEL:-}
+      OLLAMA_URL: http://ollama:11434
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
     depends_on:
       mongo:
         condition: service_healthy
+      ollama-model:
+        condition: service_completed_successfully
 
 volumes:
   mongo-data:
+  ollama-models:

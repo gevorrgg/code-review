@@ -37,9 +37,13 @@ class Settings(BaseSettings):
     MONGODB_URL: str = "mongodb://localhost:27017"
     MONGODB_DATABASE: str = "commit_review"
 
-    # --- Commit evaluation (Claude) ---
-    EVALUATION_MODEL: str = "claude-opus-5-5"
-    EVALUATION_EFFORT: Literal["low", "medium", "high", "xhigh", "max"] = "high"
+    # --- Language model (see app/llm/model.py) ---
+    LLM_PROVIDER: Literal["ollama", "claude"] = "ollama"
+    LLM_MODEL: str = ""                          # empty = provider default (qwen3:8b / claude-opus-5-5)
+    OLLAMA_URL: str = "http://localhost:11434"
+    CLAUDE_EFFORT: Literal["low", "medium", "high", "xhigh", "max"] = "high"
+
+    # --- Commit evaluation ---
     # how many previous evaluations are shown to the model to prevent double-counting
     EVALUATION_HISTORY_SIZE: int = 20
     # how many engineering decisions are kept in a project's long-term context
