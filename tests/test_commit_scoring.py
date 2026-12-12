@@ -40,3 +40,23 @@ def test_total_is_limited_to_five_in_both_directions():
 def test_points_pointing_the_wrong_way_are_ignored():
     review = make_review(improvement(-2), regression(1.5), improvement(1))
     assert calculate_commit_score_adjustment(review) == 1.0
+
+
+def test_each_finding_is_capped_before_the_findings_are_summed():
+    # An oversized improvement counts as +5, so a later regression still lowers the total.
+    review = make_review(improvement(8), regression(-1))
+    assert calculate_commit_score_adjustment(review) == 4.0
+
+
+def test_a_single_exceptional_finding_reaches_the_limit_exactly():
+    assert calculate_commit_score_adjustment(make_review(improvement(5))) == 5.0
+    assert calculate_commit_score_adjustment(make_review(regression(-5))) == -5.0
+
+
+def test_total_is_rounded_to_one_decimal_without_float_drift():
+    review = make_review(improvement(0.1), improvement(0.2))
+    assert calculate_commit_score_adjustment(review) == 0.3
+
+
+def test_minor_mistakes_still_lower_the_score():
+    assert calculate_commit_score_adjustment(make_review(regression(-0.3))) == -0.3

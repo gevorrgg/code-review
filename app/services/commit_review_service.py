@@ -94,7 +94,7 @@ class CommitReviewService:
         return CommitEvaluation(
             id=str(uuid.uuid4()),
             project_id=project_id,
-            commit_sha=commit.commit_sha.lower(),
+            commit_sha=commit.commit_sha,  # already lowercase: CommitSubmission normalizes it
             commit_message=commit.commit_message,
             author=commit.author,
             summary=review.summary,
